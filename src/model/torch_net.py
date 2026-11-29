@@ -84,6 +84,14 @@ class TorchMaskedRNN(nn.Module):
         return float(bad.sum() / signed.sum().clamp(min=1))
 
     @torch.no_grad()
+    def violating(self) -> torch.Tensor | None:
+        """Boolean vector over the mask's edges: the weights that carry the wrong sign right now, i.e. the ones the clipping is about to set to zero.
+        Only for the sparse implementation of a sign-constrained network; otherwise None."""
+        if not self.sc or self.impl != "sparse":
+            return None
+        return (self.w * self.sign_edge) < 0
+
+    @torch.no_grad()
     def project(self) -> None:
         """Clipping: every weight leaving a signed unit is set to zero if it has the wrong sign (the projection onto the feasible set)."""
         if not self.sc:
@@ -142,19 +150,31 @@ def train_torch(model: TorchMaskedRNN, task: dict, lr: float, seed: int, max_epo
     loss_fn = nn.BCEWithLogitsLoss()
     rng = np.random.default_rng([seed, 5])
     best, best_state, bad, val_hist, viol_hist, t0 = np.inf, None, 0, [], [], time.time()
+    trn_hist, rho_hist = [], []
     for _ in range(max_epochs):
         perm = rng.permutation(len(Xtr))
-        v_sum, v_n = 0.0, 0
+        v_sum, v_n, l_sum, r_sum, r_n = 0.0, 0, 0.0, 0.0, 0
         for i in range(0, len(Xtr), batch):
             idx = torch.as_tensor(perm[i:i + batch])
             opt.zero_grad()
-            loss_fn(model(Xtr[idx]), ytr01[idx]).backward()
+            loss = loss_fn(model(Xtr[idx]), ytr01[idx])
+            loss.backward()
+            l_sum += float(loss.detach())
+            gw = model.w.grad.detach().clone() if (model.sc and model.impl == "sparse") else None
+            g2 = sum(float((p.grad ** 2).sum()) for p in model.parameters() if p.grad is not None) if gw is not None else 0.0
             opt.step()
             v_sum += model.violation_fraction()                  # before the clipping
             v_n += 1
+            C = model.violating()                                # the coordinates the clipping is about to zero
+            if C is not None and g2 > 0:
+                r_sum += float((gw[C] ** 2).sum()) / g2          # rho: the share of the squared gradient that sits on the clipped coordinates
+                r_n += 1
             model.project()
         vl, _ = evaluate(model, Xva, yva01)
         val_hist.append(vl)
+        trn_hist.append(l_sum / max(v_n, 1))
+        if r_n:
+            rho_hist.append(r_sum / r_n)
         viol_hist.append(v_sum / max(v_n, 1))
         if vl < best - 1e-9:
             best, bad = vl, 0
@@ -169,7 +189,11 @@ def train_torch(model: TorchMaskedRNN, task: dict, lr: float, seed: int, max_epo
     tel, tea = evaluate(model, Xte, yte01)
     res = {"epochs_run": len(val_hist), "best_val_loss": float(best), "val_loss": val_l, "val_acc": val_a, "train_loss": trl, "train_acc": tra,
            "test_loss": tel, "test_acc": tea, "seconds": round(time.time() - t0, 1), "violation_per_epoch": [round(v, 5) for v in viol_hist],
-           "violation_mean": float(np.mean(viol_hist)), **model.counts()}
+           "violation_mean": float(np.mean(viol_hist)), "val_loss_per_epoch": [round(v, 5) for v in val_hist],
+           "train_loss_per_epoch": [round(v, 5) for v in trn_hist], **model.counts()}
+    if rho_hist:                                                 # only the sign-constrained networks are clipped
+        res["rho_per_epoch"] = [round(v, 5) for v in rho_hist]
+        res["rho_mean"] = float(np.mean(rho_hist))
     if readout is not None:
         res["ablation_test_acc"] = {str(f): evaluate(model, Xte, yte01, ablation_mask(model.n_units, readout, f, seed))[1] for f in ablation_fractions}
     return res

@@ -135,7 +135,7 @@ Tag `week9`. Results: `results/week9/`, figures: `figures/week9/`, notebook: `no
 - n = 30 and 100, seeds 3-4 and 10 seeds not run (laptop time limit; one cell at P = 320, n = 100 takes over 1 hour).
 - Sign-free and equal-unit dense controls not run yet.
 - Masked lr is at the grid edge, so it may be under-tuned.
-- Run graphs have 5,625 (FlyWire) and 4,514 (male CNS) units versus 5,670 and 4,515 in the lock note. Edges are identical. The code removes units with no connection (build_units, isolated_removed); the exact counts (45 and 1) are to be confirmed with check_units.py.
+- Run graphs have 5,625 (FlyWire) and 4,514 (male CNS) units versus 5,670 and 4,515 in the lock note. Edges are identical. The difference is isolated units (no edge at tau = 5), removed by build_units: 45 in FlyWire and 1 in male CNS (checked, see units_check.txt).
 - One extra P = 40, n = 30 row in `runs.jsonl` is a timing run, excluded from tables.
 
 ## Main findings (3-seed means)
@@ -151,4 +151,4 @@ jupyter nbconvert --to notebook --execute notebooks/week9_naive.ipynb
 ```
 
 ## To do
-Seeds 5-9 and seeds 3-4 outside the key cells, n = 30/100, sign-free control on the full grid, equal-unit dense control, measure rho and per-step learning curves, confirm the unit-count difference with `check_units.py`, pinned environment file, update report and slides.
+Seeds 5-9 and seeds 3-4 outside the key cells, n = 30/100, sign-free control on the full grid, equal-unit dense control, measure rho and per-step learning curves, update report and slides.
