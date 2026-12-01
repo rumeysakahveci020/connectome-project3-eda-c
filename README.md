@@ -125,24 +125,26 @@ Tag `week9`. Results: `results/week9/`, figures: `figures/week9/`, notebook: `no
 | P | 10, 20, 40, 80, 160, 320 |
 | n (copies per pattern) | 1, 3, 10 finished (30, 100 planned) |
 | Model | Recurrent ReLU, T = 3 steps (longest KC to MBON path + 1) |
-| Conditions | `masked_sign` (real mask and signs, clipped to sign after every Adam step); `dense_params` (parameter-matched dense, H = 218 FlyWire / 322 male CNS) |
-| Training | Adam, 200 epochs, early stopping patience 20, 3 seeds |
+| Conditions | `masked_sign` (real mask and signs, clipped to sign after every Adam step); `masked_free` (same mask, no sign constraint, only n = 10, P = 40, 80); `dense_params` (parameter-matched dense, H = 218 FlyWire / 322 male CNS) |
+| Training | Adam, 200 epochs, early stopping patience 20; 10 seeds at n = 10 (all P) and at n = 1, 3 for P = 40, 80; 3 seeds for n = 1, 3 at other P |
 | Learning rate | Chosen once per (dataset, condition) on seed 0 at P = 40, n = 10: masked 0.01 (upper edge of grid), dense 0.003 |
 | Metric | Test accuracy; majority baseline 0.51-0.57 |
 
 ## Deviations from the plan
 - T = 2 in early code never read direct KC to MBON edges; fixed to T = 3.
-- n = 30 and 100, seeds 3-4 and 10 seeds not run (laptop time limit; one cell at P = 320, n = 100 takes over 1 hour).
-- Sign-free and equal-unit dense controls not run yet.
+- n = 30 and 100 not run (laptop time limit; one cell at P = 320, n = 100 takes over 1 hour). n = 1, 3 at P other than 40, 80 keep 3 seeds.
+- Sign-free control only at n = 10, P = 40, 80. Equal-unit dense control not run (weight matrix too large for the laptop; its learning rate was not tuned).
+- rho and per-epoch curves logged only at P = 40, n = 10, seeds 0-2 (`results/week9_curves`). Same-seed reruns are not bitwise identical (mean accuracy difference 0.005, max 0.034).
 - Masked lr is at the grid edge, so it may be under-tuned.
 - Run graphs have 5,625 (FlyWire) and 4,514 (male CNS) units versus 5,670 and 4,515 in the lock note. Edges are identical. The difference is isolated units (no edge at tau = 5), removed by build_units: 45 in FlyWire and 1 in male CNS (checked, see units_check.txt).
 - One extra P = 40, n = 30 row in `runs.jsonl` is a timing run, excluded from tables.
 
-## Main findings (3-seed means)
-- n = 10: no clear winner; differences are 0.00-0.05, close to seed spread (0.001-0.04).
-- n = 1: masked higher (0.77 vs 0.66 FlyWire, 0.76 vs 0.67 male CNS), but dense runs collapse to chance: 7/54 FlyWire, 5/54 male CNS, masked 0.
-- Clipping: 13.0% (FlyWire) and 15.4% (male CNS) of weights clipped per step; 14-15% end exactly at zero.
-- These are preliminary observations, not a final comparison. One contrast cannot separate sign, structure, degree and sparsity.
+## Main findings (10 seeds)
+- n = 10, dense minus masked (seeds where dense is higher): P = 10 and 20 about equal (masked slightly ahead); P = 40: +0.030 FlyWire, +0.046 male CNS (10/10); P = 80: +0.027, +0.040 (10/10); P = 160: +0.013, +0.009; P = 320: +0.019, -0.003.
+- n = 1: masked ahead by 0.12-0.15 at P = 40 and 0.05-0.06 at P = 80, but dense runs often stop near chance (22 of 64 at n = 1; masked 1 of 64). n = 3 is mixed.
+- Sign-free control (n = 10, P = 40, 80): in FlyWire removing the sign changes little; in male CNS it helps (+0.014, +0.035) and reaches dense at P = 80.
+- Clipping: 13.0% (FlyWire) and 15.4% (male CNS) of weights clipped per step; 14-15% end exactly at zero. rho (share of the squared gradient on clipped weights) is 0.8% and 0.3% on average, always below 1/2, yet signed networks end with a higher training loss.
+- The gap depends on the amount of data and the dataset. One contrast cannot separate sign, structure, degree and sparsity.
 
 ## Reproduce
 ```
@@ -151,4 +153,4 @@ jupyter nbconvert --to notebook --execute notebooks/week9_naive.ipynb
 ```
 
 ## To do
-Seeds 5-9 and seeds 3-4 outside the key cells, n = 30/100, sign-free control on the full grid, equal-unit dense control, measure rho and per-step learning curves, update report and slides.
+Equal-unit dense control (tune its learning rate first), rho and curves at other cells, 10 seeds for n = 1, 3 at other P, n = 30/100, sign-free control on the full grid.
