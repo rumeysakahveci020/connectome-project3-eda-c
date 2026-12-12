@@ -79,8 +79,8 @@ def main(argv=None) -> int:
         ax.set_title(f"{DS[ds]}, P = {a.headline_P} patterns")
     axes[0][0].set_ylabel("test accuracy")
     axes[0][-1].legend(frameon=False, fontsize=9, loc="lower right")
-    fig.suptitle("Look at the gap between the lines and at how far each sits above the dashed trivial line", fontsize=10, y=0.02)
-    fig.tight_layout(rect=(0, 0.04, 1, 1)); fig.savefig(fig_dir / "fig1_learning_curves.png", dpi=200); plt.close(fig)
+    fig.suptitle("Look at the gap between the lines and at how far each sits above the dashed trivial line", fontsize=10, y=0.01, va="bottom")
+    fig.tight_layout(rect=(0, 0.06, 1, 1)); fig.savefig(fig_dir / "fig1_learning_curves.png", dpi=200); plt.close(fig)
 
     Ps = sorted(df.P.unique())
     fig, axes = plt.subplots(len(datasets), len(Ps), figsize=(3.0 * len(Ps), 2.9 * len(datasets)), squeeze=False, sharey=True)
