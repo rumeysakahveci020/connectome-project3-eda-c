@@ -6,5 +6,13 @@
  "fafb/masked_free": 0.01,
  "malecns/masked_free": 0.01,
  "fafb/dense_units": 0.001,
- "malecns/dense_units": 0.001
+ "malecns/dense_units": 0.001,
+ "fafb/random_sign": 0.01,
+ "fafb/random_free": 0.01,
+ "fafb/degree_sign": 0.01,
+ "fafb/degree_free": 0.01,
+ "malecns/random_sign": 0.01,
+ "malecns/random_free": 0.01,
+ "malecns/degree_sign": 0.001,
+ "malecns/degree_free": 0.01
 }

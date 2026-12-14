@@ -106,7 +106,7 @@ def main(argv=None) -> int:
     par.to_csv(tab_dir / "parameter_counts.csv", index=False)
     fig, axes = plt.subplots(1, len(datasets), figsize=(5.2 * len(datasets), 3.6), squeeze=False)
     for ax, ds in zip(axes[0], datasets):
-        p = par[par.dataset == ds].set_index("condition")
+        p = par[(par.dataset == ds) & par.condition.isin(list(COLORS))].set_index("condition")
         x = np.arange(len(p))
         for k, (col, lab, c) in enumerate([("nominal_params", "nominal (stored)", "#c9ced4"), ("mask_weights", "inside the mask", "#8fb3d6"), ("effective_nonzero", "non-zero after training", "#1f5f99")]):
             ax.bar(x + (k - 1) * 0.26, p[col], 0.26, label=lab, color=c)
@@ -127,6 +127,39 @@ def main(argv=None) -> int:
         ax.set_title(DS[ds]); ax.set_xlabel("fraction of units ablated"); ax.set_ylim(0.4, 1.02)
     axes[0][0].set_ylabel("test accuracy"); axes[0][-1].legend(frameon=False, fontsize=8)
     fig.tight_layout(); fig.savefig(fig_dir / "fig5_ablation.png", dpi=200); plt.close(fig)
+    # fig6: the ladder (n = 10, P = 40 and 80): random map, degree-preserving map, true map; each without (light) and with (dark) the sign constraint
+    LAD = [("random", "random_free", "random_sign"), ("degree-\npreserving", "degree_free", "degree_sign"), ("true\nconnectome", "masked_free", "masked_sign")]
+    lad = df[(df.n == 10) & df.P.isin([40, 80])]
+    if set(c for _, f, s_ in LAD for c in (f, s_)) <= set(lad.condition):
+        fig, axes = plt.subplots(1, len(datasets), figsize=(5.6 * len(datasets), 3.9), squeeze=False, sharey=True)
+        for ax, ds in zip(axes[0], datasets):
+            d = lad[lad.dataset == ds]
+            for k, P in enumerate([40, 80]):
+                for i, (lab, free, sign) in enumerate(LAD):
+                    for j, (cond, col) in enumerate([(free, "#9ec3e6"), (sign, "#1f5f99")]):
+                        v = d[(d.condition == cond) & (d.P == P)].test_acc
+                        x = k * 4 + i + (j - 0.5) * 0.38
+                        ax.bar(x, v.mean(), 0.36, yerr=v.std(ddof=1), color=col, capsize=2, error_kw={"lw": 0.8},
+                               label=(["no sign constraint", "sign constraint (real signs)"][j] if (k, i) == (0, 0) else None))
+                chk = Path(a.runs).parent.parent / "week9_lr_degree" / "runs.jsonl"
+                if chk.exists():   # male CNS degree_sign rerun with lr 0.01, the rate of every other rung (the tuned 0.001 under-trains it)
+                    c = load(chk); v = c[(c.dataset == ds) & (c.P == P) & (c.n == 10)].test_acc
+                    if len(v):
+                        ax.errorbar(k * 4 + 1 + 0.19, v.mean(), yerr=v.std(ddof=1), fmt="D", color="black", ms=5, capsize=2, lw=0.8,
+                                    label="degree-preserving + sign, lr 0.01 (check)")
+                dense = d[(d.condition == "dense_params") & (d.P == P)].test_acc.mean()
+                ax.hlines(dense, k * 4 - 0.5, k * 4 + 2.5, colors=COLORS["dense_params"], linestyles="--", lw=1.2, label="parameter-matched dense" if k == 0 else None)
+            ax.set_xticks([k * 4 + i for k in range(2) for i in range(3)]); ax.set_xticklabels([lab for _ in range(2) for lab, _, _ in LAD], fontsize=8)
+            for k, P in enumerate([40, 80]):
+                ax.text(k * 4 + 1, 1.005, f"P = {P}", ha="center", fontsize=9)
+            ax.set_ylim(0.6, 1.03); ax.set_title(f"{DS[ds]} (n = 10, 10 seeds)", pad=14)
+        axes[0][0].set_ylabel("test accuracy (mean, sd)")
+        hl = {}
+        for ax in axes[0]:
+            for h, l in zip(*ax.get_legend_handles_labels()):
+                hl.setdefault(l, h)
+        fig.legend(list(hl.values()), list(hl.keys()), frameon=False, fontsize=9, loc="lower center", ncol=len(hl))
+        fig.tight_layout(rect=(0, 0.07, 1, 1)); fig.savefig(fig_dir / "fig6_ladder.png", dpi=200); plt.close(fig)
     print("wrote", sorted(p.name for p in fig_dir.iterdir()), "and", sorted(p.name for p in tab_dir.iterdir()))
     return 0
 

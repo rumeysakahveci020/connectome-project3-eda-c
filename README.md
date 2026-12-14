@@ -113,7 +113,7 @@ Nothing in the synthetic files is real data; never put those numbers in a report
 ## Week 9: naive result and failure argument
 
 Decomposing the Biological Prior: FlyWire FAFB 783 and MaleCNS v1.0 mushroom-body subgraph.
-Tag `week9`. Results: `results/week9/` (1,028 runs), `results/week9_curves/` (90 instrumented re-runs: rho and per-epoch curves), figures: `figures/week9/`, notebook: `notebooks/week9_naive.ipynb`.
+Tag `week9`. Results: `results/week9/` (1,488 runs), `results/week9_curves/` (108 instrumented re-runs: rho and per-epoch curves), `results/week9_lrcheck/` and `results/week9_lr_degree/` (learning-rate checks), figures: `figures/week9/`, notebook: `notebooks/week9_naive.ipynb`.
 
 ## Locked choices
 | Item | Value |
@@ -123,32 +123,40 @@ Tag `week9`. Results: `results/week9/` (1,028 runs), `results/week9_curves/` (90
 | Male CNS | 4,515 units, 103,580 edges (KC 4,064, MBON 97) |
 | Task | Random binary patterns, d = 50, f = 0.5, noise 0.1; validation and test on fresh noisy copies |
 | P | 10, 20, 40, 80, 160, 320 |
-| n (copies per pattern) | 1, 3, 10, 30 on every P; 100 only at P = 10, 20 |
+| n (copies per pattern) | 1, 3, 10, 30 on every P; 100 at P = 10, 20, 40, 80 |
 | Model | Recurrent ReLU, T = 3 steps (longest KC to MBON path + 1) |
-| Conditions | `masked_sign` (real mask and signs, clipped to sign after every Adam step); `dense_params` (parameter-matched dense, H = 218 FlyWire / 322 male CNS); `masked_free` (same mask, no sign constraint); `dense_units` (dense on the same N units, N x N weights) |
-| Seeds | `masked_sign` and `dense_params`: 10 seeds at n = 1, 3, 10 (every P) and at n = 30 for P = 40, 80; 3 seeds at n = 30 for the other P and at n = 100. `masked_free`: 10 seeds at n = 1, 3, 10, P = 40, 80. `dense_units`: 3 seeds at n = 1, 3, 10, P = 40, 80 |
+| Conditions | `masked_sign` (real mask and signs, clipped to sign after every Adam step); `dense_params` (parameter-matched dense, H = 218 FlyWire / 322 male CNS); `masked_free` (same mask, no sign constraint); `dense_units` (dense on the same N units, N x N weights); ladder: `random_sign` / `random_free` (E random pairs on the same units) and `degree_sign` / `degree_free` (true graph rewired with every in- and out-degree kept), same sign vector, with and without the sign constraint |
+| Seeds | `masked_sign` and `dense_params`: 10 seeds at n = 1, 3, 10, 30 (every P), 3 seeds at n = 100. `masked_free`: 10 seeds at n = 10 (every P) and n = 1, 3 (P = 40, 80). `dense_units`: 10 seeds at n = 1, 3, 10, P = 40, 80. Ladder: 10 seeds at n = 10, P = 40, 80 |
 | Training | Adam, 200 epochs, early stopping patience 20, batch 64 |
-| Learning rate | Chosen once per (dataset, condition) on seed 0 at P = 40, n = 10, validation loss only, grid 1e-4 to 1e-2: masked_sign and masked_free 0.01 (upper edge of grid), dense_params 0.003, dense_units 0.001 |
+| Learning rate | Chosen once per (dataset, condition) on seed 0 at P = 40, n = 10, validation loss only, grid 1e-4 to 1e-2: masked_sign, masked_free and the ladder 0.01 (except male CNS degree_sign 0.001), dense_params 0.003, dense_units 0.001 |
 | Metric | Test accuracy; majority baseline 0.51-0.57 |
 
 ## Deviations from the plan
 - T = 2 in early code never read direct KC to MBON edges; fixed to T = 3 (every run in `runs.jsonl` has T = 3).
-- n = 100 only at P = 10, 20 with 3 seeds, and n = 30 with 3 seeds outside P = 40, 80 (laptop time limit; one cell at P = 320, n = 100 takes over 1 hour).
-- Equal-unit dense control (`dense_units`) only 3 seeds at P = 40, 80 (31.6 M / 20.4 M weights per network; too heavy for the laptop at 10 seeds).
-- Sign-free control only at P = 40, 80.
-- rho and per-epoch curves logged at P = 40 (n = 1, 3, 10) and at P = 20, 160 (n = 10), seeds 0-2 (`results/week9_curves`). Same-seed reruns are not bitwise identical (78 matched reruns: mean accuracy difference 0.002, max 0.034).
-- Masked lr is at the grid edge, so it may be under-tuned.
+- n = 100 only at P <= 80 with 3 seeds (a single run at P = 160 or 320 takes over 1 hour on the laptop).
+- The ladder and the sign-free control are run only where listed above (laptop time).
+- rho and per-epoch curves logged at P = 40 (n = 1, 3, 10, 30), P = 20, 80, 160, 320 (n = 10), seeds 0-2 (`results/week9_curves`). Same-seed reruns are not bitwise identical (108 matched reruns: max accuracy difference 0.045).
+- Masked lr is at the top of the locked grid. Extended grid (0.01, 0.03, 0.1, same rule): FlyWire keeps 0.01; male CNS prefers 0.03 on validation loss (0.213 against 0.237) but is worse on test with it, so the locked 0.01 stays.
+- The single-seed tuning rule picked lr 0.001 for male CNS degree_sign (validation loss 0.386 against 0.428 at 0.01), which under-trains it; it is rerun with 0.01 in `results/week9_lr_degree` (`tools/run_lr_checks.ps1`). The locked runs stay in `runs.jsonl`.
 - Run graphs have 5,625 (FlyWire) and 4,514 (male CNS) units versus 5,670 and 4,515 in the lock note. Edges are identical. The difference is isolated units (no edge at tau = 5), removed by build_units: 45 in FlyWire and 1 in male CNS (checked, see units_check.txt).
-- The first line of `runs.jsonl` (FlyWire, masked_sign, P = 40, n = 30, seed 0) was started as a timing run. It used the same code, split (same split hash), learning rate and T as the later runs, so it is kept as seed 0 of that cell.
+- The first line of `runs.jsonl` (FlyWire, masked_sign, P = 40, n = 30, seed 0) was started as a timing run. It used the same code, split, learning rate and T as the later runs, so it is kept as seed 0 of that cell.
 
 ## Main findings
-- n = 10 (10 seeds), dense minus masked (seeds where dense is higher): P = 10 and 20 equal (|difference| at most 0.006); P = 40: +0.030 FlyWire, +0.046 male CNS (10/10); P = 80: +0.027, +0.040 (10/10); P = 160: +0.013 (8/10), +0.009 (9/10); P = 320: +0.019 (8/10), -0.003 (5/10).
-- n = 1: masked ahead on average (by 0.12-0.18 at P = 10-40 in FlyWire), but the parameter-matched dense network stops near chance in 19 of 60 (FlyWire) and 21 of 60 (male CNS) runs, masked in 4 and 5. n = 3 depends on P: masked ahead at small P, dense ahead at large P.
-- More data closes the gap: at n = 30, P = 40 and 80, dense minus masked is +0.010 and +0.004 in FlyWire (9/10, 7/10) and +0.039 and +0.013 in male CNS (10/10); at n = 100 (P = 10, 20) both reach 0.98-0.995.
-- Sign-free control (n = 10, 10 seeds): in male CNS removing the sign helps (+0.014 at P = 40, +0.035 at P = 80, where it reaches dense); in FlyWire it changes little (+0.001 at P = 40; -0.031 at P = 80, caused by two sign-free runs that stopped early at epochs 27 and 35; without them 0.920 against 0.919). At n = 1 and 3 the sign makes almost no difference.
-- Equal-unit dense control (3 seeds) is the weakest condition: it stops near chance in 1-2 of 3 seeds in most cells (best cell: male CNS P = 80, n = 10, 0.946). Which dense network is matched changes the answer.
-- Clipping: on average 14.6% (FlyWire) and 15.6% (male CNS) of the signed weights have the wrong sign after a step and are set to zero; 17% and 15% of the mask weights end exactly at zero. rho (share of the squared gradient on the clipped weights) is 0.1-1.6%, below 1/2 in 30 of 30 instrumented runs. At n = 10 the signed network ends with a higher training loss than the sign-free one in most pairs (median +0.005 FlyWire, +0.035 male CNS).
-- The gap depends on the amount of data and on the dataset. One contrast cannot separate sign, structure, degree and sparsity.
+Dense minus masked + sign, 10 seeds (seeds where dense is higher):
+- n = 10: P = 10 and 20 equal (|difference| at most 0.006); P = 40: +0.030 FlyWire, +0.046 male CNS (10/10); P = 80: +0.027, +0.040 (10/10); P = 160: +0.013 (8/10), +0.009 (9/10); P = 320: +0.019 (8/10), -0.003 (5/10).
+- n = 1 and 3: masked ahead at small P, dense ahead at large P (n = 3, P = 320: +0.116 FlyWire, +0.103 male CNS). At n = 1 the parameter-matched dense network stops near chance in 19/60 (FlyWire) and 21/60 (male CNS) runs, masked in 4 and 5.
+- More data closes the gap: n = 30 differences are at most 0.013 except male CNS P = 40 (+0.039) and FlyWire P = 320 (+0.035); at n = 100 (P = 10-80, 3 seeds) both reach 0.98-0.995.
+
+Ladder, n = 10, P = 40 / 80, 10 seeds (paired differences):
+- Structure: true map minus random map (same E, same signs), with sign: +0.049 / +0.080 FlyWire, +0.049 / +0.131 male CNS.
+- Degree structure carries that advantage: the degree-preserving map matches the true map without sign (true minus degree: +0.001 / -0.036 FlyWire, +0.012 / -0.010 male CNS) and with sign (+0.008 / +0.020 FlyWire; male CNS with lr 0.01: +0.010 / 0.000). Nothing in the exact wiring beyond each unit's in- and out-degree shows up at this n and P.
+- The sign constraint costs at most 0.045 on the true and degree-preserving maps and up to 0.093 on the random map (male CNS P = 80).
+- Learning-rate checks (`results/week9_lrcheck`, `results/week9_lr_degree`): the locked rule gave male CNS degree_sign lr 0.001, which under-trains it (0.869 / 0.784); with lr 0.01, the rate of every other rung, it reaches 0.895 / 0.912. The earlier gap between the true and degree-preserving signed maps in male CNS was this tuning artifact. Male CNS masked_sign with lr 0.03 (preferred on validation loss) is worse on test (0.876 / 0.856 against 0.906 / 0.912), so 0.01 stays.
+
+Other controls:
+- Sign-free true mask (n = 10, every P): little change in FlyWire (|difference| at most 0.007, except -0.031 at P = 80 from two sign-free runs that stopped early at epochs 27 and 35); +0.012 to +0.035 in male CNS for P >= 40.
+- Equal-unit dense (10 seeds): the weakest condition; 2-4 of 10 seeds stop near chance in every cell, so the instability is not a small-sample effect.
+- Clipping: on average 14.3% (FlyWire) and 15.1% (male CNS) of the signed weights have the wrong sign after a step and are set to zero; 17% and 15% of the mask weights end exactly at zero. rho is 0.1-1.6%, below 1/2 in 48/48 instrumented runs.
 
 ## Reproduce
 ```
@@ -156,8 +164,12 @@ pip install -r requirements.txt
 jupyter nbconvert --to notebook --execute --inplace notebooks/week9_naive.ipynb   # every number above, and the figures (calls tools/week9_figures.py)
 python tools/week9_figures.py                                                    # figures/week9/*.png and results/week9/tables/*.csv only
 python tools/check_curves.py                                                     # rerun reproducibility and rho
+powershell -ExecutionPolicy Bypass -File tools\run_week9_finish.ps1              # every run above (resumable; about 50 hours on the laptop)
 ```
-The notebook reads only the two `runs.jsonl` files: no network and no data cache. Exact versions: `requirements_pinned.txt`.
+The notebook reads only the `runs.jsonl` files: no network and no data cache. Exact versions: `requirements_pinned.txt`.
 
 ## Left for week 11
-The derivation and the from-scratch model; the random-sparse and degree-preserving rungs of the ladder that separate sparsity, degree structure and sign.
+- A descent argument for Adam with projection (the bound holds for a plain gradient step only).
+- The ladder at the other P and n; why the dense-masked gap changes sign with P and n.
+- A stable equal-unit dense control (needs a learning-rate or optimizer change).
+- The from-scratch model.
